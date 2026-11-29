@@ -106,10 +106,10 @@ test('Escape clears inspection, queued close events cannot disturb a reopened mo
 test('Tab containment follows visible enabled controls and keeps the table keyboard-scrollable', async () => {
   const app = await ready(); await app.element('impact-button').click();
   await app.element('impact-dialog').emit('keydown', { key: 'Tab' }); assert.equal(app.document.activeElement, app.element('impact-close'));
-  await app.element('impact-dialog').emit('keydown', { key: 'Tab', shiftKey: true }); assert.equal(app.document.activeElement, app.element('impact-sort'));
+  await app.element('impact-dialog').emit('keydown', { key: 'Tab', shiftKey: true }); assert.equal(app.document.activeElement, app.element('impact-open-profile'));
   await app.change('impact-filter', 'all');
   app.element('impact-close').focus(); await app.element('impact-dialog').emit('keydown', { key: 'Tab', shiftKey: true });
-  assert.equal(app.document.activeElement, app.element('impact-download-cohort'));
+  assert.equal(app.document.activeElement, app.element('impact-open-profile'));
   assert.deepEqual(app.element('impact-rows').querySelectorAll('button').map(action => action.dataset.impactReplay), ['baseline', 'variant']);
   await app.element('impact-dialog').emit('keydown', { key: 'Tab' }); assert.equal(app.document.activeElement, app.element('impact-close'));
   assert.equal(app.element('impact-table-region').tabIndex, 0);

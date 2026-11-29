@@ -166,6 +166,29 @@ are unchanged. They still contain the complete comparison, even when the
 screen is filtered. Use evidence JSON if a reviewer should independently
 recompute results offline and is allowed to see the full experiment.
 
+## Reopen the same review with a profile
+
+With a named reference and candidate selected in **Inspect deliveries**, choose
+**Save review profile** below the table. A profile carries the plan IDs, filter,
+typed search, ordering and a SHA-256 of the canonical experiment. Unlike the
+matching CSV, it **does include the typed search**, which may contain a delivery
+ID. It does not contain the experiment, schedules or outcomes. Only share it
+where those identifiers and the typed search may be shared.
+
+To reopen it, import the same experiment normally, let it finish, return to
+**Inspect deliveries**, and choose **Open review profile**. On a matching
+completed experiment, the inspector restores both saved plans and controls
+from page one without replacing the experiment or rerunning the simulation.
+A mismatch or invalid profile leaves the current view in place. New navigation
+wins over a pending file read. The implicit clear-road baseline may be viewed
+but cannot be saved as a named profile.
+
+Profiles are local UTF-8 JSON files limited to 2 KiB and require Web Crypto.
+The fingerprint binds the saved view to the same canonical input, not to an
+author, a build, or verified simulation outputs. For independent recomputation,
+share **Download comparison evidence JSON** if the recipient may see the
+complete experiment.
+
 ## Complete CSV download
 
 The source inspector now offers **Download all deliveries CSV**. It exports the

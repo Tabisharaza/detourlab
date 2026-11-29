@@ -4,7 +4,7 @@ import { createReplayEvents, pageReplayEvents, adjacentReplayEvent } from './rep
 import { createDemoScenario, createPresets, validateScenario, LIMITS } from './scenario.js';
 import { experimentFromScenario, validateExperiment, parseExperiment, scenarioForVariant, exportExperiment, EXPERIMENT_LIMITS } from './experiment.js';
 import { createBrowserReview } from './browser-review.js';
-import { createBrowserComparisonEvidence, createBrowserImpact, pageDeliveryImpact, selectDeliveryImpact } from './browser-impact.js';
+import { createBrowserComparisonEvidence, createBrowserImpact, pageDeliveryImpact, selectDeliveryImpact, fingerprintReviewExperiment, parseReviewProfile, renderReviewProfile, REVIEW_PROFILE_MAX_BYTES } from './browser-impact.js';
 import { renderJobImpactCohortCsv, renderJobImpactCsv } from './job-impact-csv.js';
 import { createCutoffExperiment, normalizeCutoffTimes } from './cutoff-experiment.js';
 import { summarizeCutoffResults } from './cutoff-comparison.js';
@@ -47,6 +47,7 @@ let inspectedImpact = null;
 let impactReturn = null, impactReturnListener = null;
 let impactRenderRevision = 0;
 let impactPage = 0;
+let impactProfileRequest = 0;
 let cutoffSource = null;
 let cutoffWorker = null;
 let cutoffRevision = 0;
@@ -821,12 +822,13 @@ function invalidateImpact() {
   inspectedImpact = null; impactPage = 0; impactRenderRevision += 1;
   // Move focus before disabling a control or hiding its scroll region.
   if ($('impact-dialog').open && $('impact-dialog').contains(document.activeElement) && document.activeElement !== $('impact-close')) focusFirst([$('impact-close')]);
-  for (const id of ['impact-download-csv', 'impact-download-cohort', 'impact-download-evidence', 'impact-reference', 'impact-variant', 'impact-filter', 'impact-search', 'impact-sort', 'impact-previous', 'impact-next']) $(id).disabled = true;
+  for (const id of ['impact-download-csv', 'impact-download-cohort', 'impact-download-evidence', 'impact-save-profile', 'impact-open-profile', 'impact-reference', 'impact-variant', 'impact-filter', 'impact-search', 'impact-sort', 'impact-previous', 'impact-next']) $(id).disabled = true;
   $('impact-rows').replaceChildren(); $('impact-table-region').hidden = true;
   $('impact-summary').textContent = ''; $('impact-metrics').textContent = '';
   $('impact-replay-note').hidden = true; $('impact-replay-note').textContent = '';
   $('impact-export-status').textContent = 'CSV unavailable until a completed comparison is open.';
   $('impact-cohort-status').textContent = '';
+  $('impact-profile-status').textContent = '';
   $('impact-download-evidence').setAttribute('aria-busy', 'false');
   $('impact-evidence-status').textContent = 'Evidence unavailable until a completed comparison is open.';
   $('impact-status').textContent = 'Results changed. Close this window and finish a new run before inspecting deliveries.';
@@ -919,6 +921,11 @@ function renderImpact() {
   if (!$('impact-dialog').open || !impactIsCurrent() || inspectedImpact.report.variant.id !== state.selectedVariantId) { invalidateImpact(); return; }
   const context = inspectedImpact, report = context.report, summary = report.summary;
   const renderRevision = ++impactRenderRevision;
+  const saveProfile = $('impact-save-profile');
+  if (!report.reference && document.activeElement === saveProfile) focusFirst([$('impact-open-profile'), $('impact-reference')]);
+  saveProfile.disabled = !report.reference;
+  $('impact-open-profile').disabled = false;
+  $('impact-profile-status').textContent = report.reference ? '' : 'Choose a saved reference plan to save a profile.';
   const lostRowFocus = $('impact-rows').contains(document.activeElement);
   $('impact-download-csv').disabled = false;
   const candidateLabel = impactPlanLabel(report.variant), referenceLabel = report.reference ? impactPlanLabel(report.reference) : '';
@@ -1052,6 +1059,66 @@ function downloadImpactCohort() {
     $('impact-cohort-status').textContent = `Matching CSV could not be prepared. ${formatInputError(error)} No download was requested.`;
   }
 }
+function beginImpactProfileRequest(status) {
+  if (!$('impact-dialog').open || !impactIsCurrent()) return null;
+  const context = inspectedImpact, report = context.report, renderRevision = impactRenderRevision;
+  const request = ++impactProfileRequest;
+  $('impact-profile-status').textContent = status;
+  const isCurrent = () => $('impact-dialog').open && impactIsCurrent() && inspectedImpact === context &&
+    context.report === report && impactRenderRevision === renderRevision && impactProfileRequest === request;
+  return { context, report, isCurrent };
+}
+
+async function saveImpactProfile() {
+  if (!inspectedImpact?.report.reference) return;
+  const pending = beginImpactProfileRequest('Preparing the review profile…');
+  if (!pending) return;
+  const { context, report, isCurrent } = pending;
+  const selection = { referenceId: report.reference.id, candidateId: report.variant.id, filter: $('impact-filter').value,
+    query: $('impact-search').value, sort: $('impact-sort').value };
+  let url;
+  try {
+    const fingerprint = await fingerprintReviewExperiment(context.experiment);
+    if (!isCurrent()) return;
+    const profile = renderReviewProfile(selection, fingerprint);
+    url = URL.createObjectURL(new Blob([profile], { type: 'application/json;charset=utf-8' }));
+    const link = node('a'); link.href = url; link.download = 'detourlab-review-profile.json'; link.click();
+    const downloadUrl = url; setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    $('impact-profile-status').textContent = 'Review profile download requested. It includes the typed search, but no experiment input or outcomes.';
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    if (isCurrent()) $('impact-profile-status').textContent = `Profile could not be saved. ${formatInputError(error)}`;
+  }
+}
+
+async function openImpactProfile(event) {
+  const file = event.target.files?.[0]; event.target.value = '';
+  if (!file) return;
+  const pending = beginImpactProfileRequest('Reading the review profile…');
+  if (!pending) return;
+  const { context, isCurrent } = pending;
+  try {
+    if (file.size > REVIEW_PROFILE_MAX_BYTES) throw new Error('Review profile exceeds 2 KiB.');
+    const bytes = await file.arrayBuffer();
+    if (!isCurrent()) return;
+    const profile = parseReviewProfile(bytes);
+    const fingerprint = await fingerprintReviewExperiment(context.experiment);
+    if (!isCurrent()) return;
+    if (profile.experimentSha256 !== fingerprint) throw new Error('Run the exact experiment that was used to save this profile.');
+    if (![profile.referenceId, profile.candidateId].every(id => context.experiment.variants.some(plan => plan.id === id))) {
+      throw new Error('A saved plan is not present in the completed experiment.');
+    }
+    if (profile.candidateId !== state.selectedVariantId) selectVariant(profile.candidateId);
+    updateImpactSelection(profile.referenceId);
+    if (!impactIsCurrent()) return;
+    $('impact-reference').value = profile.referenceId;
+    $('impact-filter').value = profile.filter; $('impact-search').value = profile.query; $('impact-sort').value = profile.sort;
+    impactPage = 0; renderImpact();
+    $('impact-profile-status').textContent = 'Review profile restored from page one. No experiment was replaced or rerun.';
+  } catch (error) {
+    if (isCurrent()) $('impact-profile-status').textContent = `Profile rejected. ${formatInputError(error)} Current view preserved.`;
+  }
+}
 async function downloadImpactEvidence() {
   if (!$('impact-dialog').open || !impactIsCurrent()) return;
   const context = inspectedImpact, report = context.report;
@@ -1082,6 +1149,11 @@ async function downloadImpactEvidence() {
     }
   }
 }
+$('impact-save-profile').addEventListener('click', saveImpactProfile);
+$('impact-open-profile').addEventListener('click', () => {
+  if ($('impact-dialog').open && impactIsCurrent()) $('impact-profile-input').click();
+});
+$('impact-profile-input').addEventListener('change', openImpactProfile);
 $('impact-download-csv').addEventListener('click', downloadImpactCsv);
 $('impact-download-cohort').addEventListener('click', downloadImpactCohort);
 $('impact-download-evidence').addEventListener('click', downloadImpactEvidence);

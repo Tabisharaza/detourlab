@@ -253,6 +253,48 @@ export async function runImpactCsvCheck({ executable, output }) {
     await change('impact-sort', 'input');
     await click('impact-next');
 
+    // These lower controls scroll the dialog when focused. Keep the round-trip
+    // after the existing top-of-dialog screenshot captures.
+    await change('impact-filter', 'later');
+    await change('impact-sort', 'candidate-lateness-desc');
+    const reviewSearch = value => evaluate(`(() => { const field=document.getElementById('impact-search'); field.value=${JSON.stringify(value)}; field.dispatchEvent(new Event('input', { bubbles:true })); })()`);
+    await reviewSearch('JOB-11-4');
+    const profileBytes = await download('Native keyboard saves a bounded review profile', async () => {
+      await evaluate("document.getElementById('impact-save-profile').focus()");
+      for (const event of nativeKeySequence('Enter')) await send('Input.dispatchKeyEvent', event);
+    }, 'detourlab-review-profile.json', 'application/json;charset=utf-8', 'impact-profile-status');
+    const savedProfile = JSON.parse(profileBytes);
+    assert.deepEqual(savedProfile, {
+      format: 'detourlab-comparison-review-profile', version: 1,
+      experimentSha256: JSON.parse(comparison.stdout).experimentSha256,
+      referenceId: 'market-05', candidateId: 'market-10', filter: 'later', query: 'JOB-11-4', sort: 'candidate-lateness-desc',
+    });
+    const validProfilePath = path.join(output, evidence.downloads.at(-1).file);
+    const mismatchedProfilePath = path.join(output, 'mismatched-review-profile.json');
+    await writeFile(mismatchedProfilePath, JSON.stringify({ ...savedProfile, experimentSha256: '0'.repeat(64) }), { flag: 'wx' });
+    const openProfile = async file => {
+      const { root: doc } = await send('DOM.getDocument');
+      const { nodeId } = await send('DOM.querySelector', { nodeId: doc.nodeId, selector: '#impact-profile-input' });
+      assert.ok(nodeId);
+      await send('DOM.setFileInputFiles', { nodeId, files: [file] });
+    };
+    const signature = () => evaluate("['impact-reference','impact-variant','impact-filter','impact-search','impact-sort'].map(id=>document.getElementById(id).value)");
+    await change('impact-variant', 'market-05');
+    await change('impact-filter', 'all'); await reviewSearch(''); await change('impact-sort', 'input');
+    const previous = await signature();
+    await openProfile(mismatchedProfilePath);
+    await until("document.getElementById('impact-profile-status').textContent.startsWith('Profile rejected')", 'fingerprint mismatch');
+    assert.deepEqual(await signature(), previous);
+    check('Mismatched review profile leaves selected plans and controls intact');
+    await openProfile(validProfilePath);
+    await until("document.getElementById('impact-profile-status').textContent.startsWith('Review profile restored')", 'review profile restore');
+    assert.deepEqual(await signature(), ['market-05', 'market-10', 'later', 'JOB-11-4', 'candidate-lateness-desc']);
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#impact-rows th strong'), el=>el.textContent)"), ['job-11-4']);
+    assert.deepEqual(await workers(), beforePair);
+    check('Saved profile restores the exact comparison controls and row with no Worker rerun');
+    await change('impact-filter', 'all'); await reviewSearch(''); await change('impact-sort', 'input');
+    await click('impact-next');
+
     await change('impact-variant', 'market-05');
     assert.equal(await evaluate("document.getElementById('impact-reference').value"), 'market-10');
     assert.match(await evaluate("document.getElementById('impact-summary').textContent"), /65 earlier, 81 unchanged, 46 later, 0 not comparable/);

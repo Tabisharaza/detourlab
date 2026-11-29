@@ -1,7 +1,7 @@
 import { copyCompletedResults } from './report-results.js';
 import { projectJobOutcomes } from './job-impact.js';
-import { canonicalExperiment, parseExperiment } from './experiment.js';
-import { FILE_INPUT_MAX_BYTES } from './file-input.js';
+import { canonicalExperiment, EXPERIMENT_LIMITS, parseExperiment } from './experiment.js';
+import { decodeFileInput, FILE_INPUT_MAX_BYTES } from './file-input.js';
 import {
   COMPARISON_EVIDENCE_FORMAT, COMPARISON_EVIDENCE_VERSION, createVariantComparisonReport,
   projectVariantComparison, renderComparisonEvidence, renderVariantComparisonJson,
@@ -48,6 +48,59 @@ export function createBrowserImpact(experiment, completedResults, variantId, ref
   };
 }
 
+const profileFormat = 'detourlab-comparison-review-profile';
+export const REVIEW_PROFILE_MAX_BYTES = 2048;
+const reviewSearchLimit = 128;
+
+async function sha256(bytes) {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function fingerprintReviewExperiment(input) {
+  if (!globalThis.crypto?.subtle) throw new Error('Review profiles require Web Crypto in a secure browser context.');
+  const bytes = new TextEncoder().encode(canonicalExperiment(input));
+  if (bytes.byteLength > FILE_INPUT_MAX_BYTES) throw new Error('Canonical experiment must be at most 2 MiB.');
+  return sha256(bytes);
+}
+
+function normalizedProfile(value) {
+  const keys = ['format', 'version', 'experimentSha256', 'referenceId', 'candidateId', 'filter', 'query', 'sort'];
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+    Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) ||
+    value.format !== profileFormat || value.version !== 1) {
+    throw new Error('This is not a supported DetourLab review profile.');
+  }
+  const safeId = id => typeof id === 'string' && id.length <= EXPERIMENT_LIMITS.idLength &&
+    /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/u.test(id);
+  if (typeof value.experimentSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.experimentSha256) ||
+    !safeId(value.referenceId) || !safeId(value.candidateId) || value.referenceId === value.candidateId ||
+    !FILTERS.has(value.filter) || (value.sort !== 'input' && !sortValue.has(value.sort)) ||
+    typeof value.query !== 'string' || value.query.length > reviewSearchLimit ||
+    !value.query.isWellFormed() || /[\p{Cc}\p{Cf}]/u.test(value.query)) {
+    throw new Error('Review profile fields are invalid.');
+  }
+  return Object.fromEntries(keys.map(key => [key, value[key]]));
+}
+
+export function renderReviewProfile(selection, experimentSha256) {
+  const { referenceId, candidateId, filter, query, sort } = selection;
+  const output = JSON.stringify(normalizedProfile({
+    format: profileFormat, version: 1, experimentSha256, referenceId, candidateId, filter, query, sort,
+  })) + '\n';
+  if (new TextEncoder().encode(output).byteLength > REVIEW_PROFILE_MAX_BYTES) throw new Error('Review profile exceeds 2 KiB.');
+  return output;
+}
+
+export function parseReviewProfile(bytes) {
+  if (bytes.byteLength > REVIEW_PROFILE_MAX_BYTES) throw new Error('Review profile exceeds 2 KiB.');
+  const text = decodeFileInput(bytes);
+  let decoded;
+  try { decoded = JSON.parse(text); }
+  catch { throw new Error('Review profile must be valid JSON.'); }
+  return normalizedProfile(decoded);
+}
+
 /** Serialize a named inspector snapshot; verify independently with the CLI. */
 export async function createBrowserComparisonEvidence(input, impact) {
   if (!impact.reference) throw new Error('Choose two saved plans to export comparison evidence.');
@@ -59,8 +112,7 @@ export async function createBrowserComparisonEvidence(input, impact) {
   const report = structuredClone(createVariantComparisonReport(experiment.id, '',
     { ...impact.reference, metrics: impact.referenceMetrics },
     { ...impact.variant, metrics: impact.variantMetrics }, impact));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  report.experimentSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  report.experimentSha256 = await sha256(bytes);
   return renderComparisonEvidence({
     format: COMPARISON_EVIDENCE_FORMAT, version: COMPARISON_EVIDENCE_VERSION,
     experiment, report: JSON.parse(renderVariantComparisonJson(report)),
