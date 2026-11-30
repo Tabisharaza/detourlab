@@ -292,6 +292,25 @@ export async function runImpactCsvCheck({ executable, output }) {
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#impact-rows th strong'), el=>el.textContent)"), ['job-11-4']);
     assert.deepEqual(await workers(), beforePair);
     check('Saved profile restores the exact comparison controls and row with no Worker rerun');
+
+    await change('impact-reference', '');
+    const baselineBytes = await download('Native keyboard saves the automatic clear-road reference', async () => {
+      await evaluate("document.getElementById('impact-save-profile').focus()");
+      for (const event of nativeKeySequence('Enter')) await send('Input.dispatchKeyEvent', event);
+    }, 'detourlab-review-profile.json', 'application/json;charset=utf-8', 'impact-profile-status');
+    assert.deepEqual(JSON.parse(baselineBytes), { ...savedProfile, version: 2, referenceId: null });
+    const baselinePath = path.join(output, evidence.downloads.at(-1).file);
+    const baselineRows = await evaluate("Array.from(document.querySelectorAll('#impact-rows th strong'), el=>el.textContent)");
+    assert.deepEqual(baselineRows, ['job-11-4']);
+    await change('impact-reference', 'market-05');
+    await openProfile(baselinePath);
+    await until("document.getElementById('impact-profile-status').textContent.startsWith('Review profile restored')", 'clear-road profile restore');
+    assert.deepEqual(await signature(), ['', 'market-10', 'later', 'JOB-11-4', 'candidate-lateness-desc']);
+    assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#impact-rows th strong'), el=>el.textContent)"), baselineRows);
+    assert.equal(await evaluate("document.getElementById('impact-download-evidence').disabled"), true);
+    assert.deepEqual(await workers(), beforePair);
+    check('Clear-road profile restores the default reference without enabling named evidence or rerunning the Worker');
+    await change('impact-reference', 'market-05');
     await change('impact-filter', 'all'); await reviewSearch(''); await change('impact-sort', 'input');
     await click('impact-next');
 

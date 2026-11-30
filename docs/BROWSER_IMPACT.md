@@ -168,8 +168,8 @@ recompute results offline and is allowed to see the full experiment.
 
 ## Reopen the same review with a profile
 
-With a named reference and candidate selected in **Inspect deliveries**, choose
-**Save review profile** below the table. A profile carries the plan IDs, filter,
+In **Inspect deliveries**, choose **Save review profile** below the table.
+A profile carries the candidate ID, saved reference ID or clear-road baseline, filter,
 typed search, ordering and a SHA-256 of the canonical experiment. Unlike the
 matching CSV, it **does include the typed search**, which may contain a delivery
 ID. It does not contain the experiment, schedules or outcomes. Only share it
@@ -180,8 +180,16 @@ To reopen it, import the same experiment normally, let it finish, return to
 completed experiment, the inspector restores both saved plans and controls
 from page one without replacing the experiment or rerunning the simulation.
 A mismatch or invalid profile leaves the current view in place. New navigation
-wins over a pending file read. The implicit clear-road baseline may be viewed
-but cannot be saved as a named profile.
+wins over a pending file read. Named comparisons still use version 1. A
+clear-road profile uses version 2 with a null reference, not the ID of a saved
+plan. Older versions of the app cannot open it. Comparison evidence JSON
+still requires two saved plans.
+
+For a baseline example, run Meridian and select **Market Bridge at 10:00**
+against **Clear-road baseline**. Choose **Later arrivals** and search for
+`job-11-4`. It arrives at 726 s with clear roads and at 896 s in the candidate,
+170 s later and 117 s past its deadline. Saving and reopening the profile
+restores that exact comparison without having to add a clear-road plan.
 
 Profiles are local UTF-8 JSON files limited to 2 KiB and require Web Crypto.
 The fingerprint binds the saved view to the same canonical input, not to an

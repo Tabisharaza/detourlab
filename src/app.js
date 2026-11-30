@@ -921,11 +921,9 @@ function renderImpact() {
   if (!$('impact-dialog').open || !impactIsCurrent() || inspectedImpact.report.variant.id !== state.selectedVariantId) { invalidateImpact(); return; }
   const context = inspectedImpact, report = context.report, summary = report.summary;
   const renderRevision = ++impactRenderRevision;
-  const saveProfile = $('impact-save-profile');
-  if (!report.reference && document.activeElement === saveProfile) focusFirst([$('impact-open-profile'), $('impact-reference')]);
-  saveProfile.disabled = !report.reference;
+  $('impact-save-profile').disabled = false;
   $('impact-open-profile').disabled = false;
-  $('impact-profile-status').textContent = report.reference ? '' : 'Choose a saved reference plan to save a profile.';
+  $('impact-profile-status').textContent = '';
   const lostRowFocus = $('impact-rows').contains(document.activeElement);
   $('impact-download-csv').disabled = false;
   const candidateLabel = impactPlanLabel(report.variant), referenceLabel = report.reference ? impactPlanLabel(report.reference) : '';
@@ -1070,11 +1068,10 @@ function beginImpactProfileRequest(status) {
 }
 
 async function saveImpactProfile() {
-  if (!inspectedImpact?.report.reference) return;
   const pending = beginImpactProfileRequest('Preparing the review profile…');
   if (!pending) return;
   const { context, report, isCurrent } = pending;
-  const selection = { referenceId: report.reference.id, candidateId: report.variant.id, filter: $('impact-filter').value,
+  const selection = { referenceId: report.reference?.id ?? null, candidateId: report.variant.id, filter: $('impact-filter').value,
     query: $('impact-search').value, sort: $('impact-sort').value };
   let url;
   try {
@@ -1105,13 +1102,14 @@ async function openImpactProfile(event) {
     const fingerprint = await fingerprintReviewExperiment(context.experiment);
     if (!isCurrent()) return;
     if (profile.experimentSha256 !== fingerprint) throw new Error('Run the exact experiment that was used to save this profile.');
-    if (![profile.referenceId, profile.candidateId].every(id => context.experiment.variants.some(plan => plan.id === id))) {
+    const requiredPlans = profile.referenceId === null ? [profile.candidateId] : [profile.referenceId, profile.candidateId];
+    if (!requiredPlans.every(id => context.experiment.variants.some(plan => plan.id === id))) {
       throw new Error('A saved plan is not present in the completed experiment.');
     }
     if (profile.candidateId !== state.selectedVariantId) selectVariant(profile.candidateId);
     updateImpactSelection(profile.referenceId);
     if (!impactIsCurrent()) return;
-    $('impact-reference').value = profile.referenceId;
+    $('impact-reference').value = profile.referenceId ?? '';
     $('impact-filter').value = profile.filter; $('impact-search').value = profile.query; $('impact-sort').value = profile.sort;
     impactPage = 0; renderImpact();
     $('impact-profile-status').textContent = 'Review profile restored from page one. No experiment was replaced or rerun.';

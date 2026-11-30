@@ -68,13 +68,14 @@ function normalizedProfile(value) {
   const keys = ['format', 'version', 'experimentSha256', 'referenceId', 'candidateId', 'filter', 'query', 'sort'];
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
     Object.keys(value).length !== keys.length || !keys.every(key => Object.hasOwn(value, key)) ||
-    value.format !== profileFormat || value.version !== 1) {
+    value.format !== profileFormat || ![1, 2].includes(value.version)) {
     throw new Error('This is not a supported DetourLab review profile.');
   }
   const safeId = id => typeof id === 'string' && id.length <= EXPERIMENT_LIMITS.idLength &&
     /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/u.test(id);
   if (typeof value.experimentSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.experimentSha256) ||
-    !safeId(value.referenceId) || !safeId(value.candidateId) || value.referenceId === value.candidateId ||
+    (value.version === 1 ? !safeId(value.referenceId) : value.referenceId !== null) ||
+    !safeId(value.candidateId) || value.referenceId === value.candidateId ||
     !FILTERS.has(value.filter) || (value.sort !== 'input' && !sortValue.has(value.sort)) ||
     typeof value.query !== 'string' || value.query.length > reviewSearchLimit ||
     !value.query.isWellFormed() || /[\p{Cc}\p{Cf}]/u.test(value.query)) {
@@ -86,7 +87,8 @@ function normalizedProfile(value) {
 export function renderReviewProfile(selection, experimentSha256) {
   const { referenceId, candidateId, filter, query, sort } = selection;
   const output = JSON.stringify(normalizedProfile({
-    format: profileFormat, version: 1, experimentSha256, referenceId, candidateId, filter, query, sort,
+    // Keep named-pair exports byte-identical and readable by older builds.
+    format: profileFormat, version: referenceId === null ? 2 : 1, experimentSha256, referenceId, candidateId, filter, query, sort,
   })) + '\n';
   if (new TextEncoder().encode(output).byteLength > REVIEW_PROFILE_MAX_BYTES) throw new Error('Review profile exceeds 2 KiB.');
   return output;

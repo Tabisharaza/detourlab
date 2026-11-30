@@ -38,7 +38,7 @@ test('a saved named profile reopens exact controls in a fresh completed view wit
   const input = fixture();
   const source = await ready(input);
   const save = source.element('impact-save-profile');
-  assert.equal(save.disabled, true, 'implicit baseline is not a selectable review profile');
+  assert.equal(save.disabled, false);
   await configure(source);
   assert.equal(save.disabled, false);
   save.focus();
@@ -82,7 +82,9 @@ test('wrong fingerprint, unknown plans, wrong schema and UTF-8 or byte limits le
   for (const [file, expected] of [
     [profileFile({ ...profile, experimentSha256: '0'.repeat(64) }), /exact experiment/],
     [profileFile({ ...profile, candidateId: 'missing-plan' }), /not present/],
-    [profileFile({ ...profile, version: 2 }), /not a supported/],
+    [profileFile({ ...profile, version: 3 }), /not a supported/],
+    [profileFile({ ...profile, version: 2 }), /fields are invalid/],
+    [profileFile({ ...profile, referenceId: null }), /fields are invalid/],
     [profileFile({ ...profile, query: 'x'.repeat(129) }), /fields are invalid/],
     [profileFile({ ...profile, results: [] }), /not a supported/],
     [new Blob([Uint8Array.of(0xff)]), /not valid UTF-8/],
@@ -123,4 +125,31 @@ test('a superseded file read or fingerprint may not overwrite newer typed choice
   await pending;
   assert.equal(app.element('impact-open-profile').disabled, true);
   assert.doesNotMatch(app.element('impact-profile-status').textContent, /restored/);
+});
+
+test('a clear-road profile restores the automatic baseline, candidate, and controls without creating a plan', async () => {
+  const input = fixture();
+  const source = await ready(input);
+  await source.change('impact-filter', 'later');
+  await source.change('impact-search', 'job-11-4', 'input');
+  await source.change('impact-sort', 'arrival-desc');
+  await source.element('impact-save-profile').click();
+  const profile = JSON.parse(await downloaded(source));
+  assert.deepEqual(profile, {
+    format: 'detourlab-comparison-review-profile', version: 2,
+    experimentSha256: compareVariants(input, 'market-05', 'market-10').experimentSha256,
+    referenceId: null, candidateId: 'market-10', filter: 'later', query: 'job-11-4', sort: 'arrival-desc',
+  });
+  const recipient = await ready(input);
+  await recipient.change('impact-variant', 'market-05');
+  await recipient.change('impact-reference', 'market-10');
+  const before = [recipient.state.experiment, recipient.state.allResults, recipient.posted.length];
+  await openFile(recipient, profileFile(profile));
+  assert.deepEqual(controls(recipient), ['', 'market-10', 'later', 'job-11-4', 'arrival-desc']);
+  assert.deepEqual(rows(recipient), rows(source));
+  assert.equal(recipient.element('impact-download-evidence').disabled, true);
+  assert.deepEqual([recipient.state.experiment, recipient.state.allResults, recipient.posted.length], before);
+  await openFile(recipient, profileFile({ ...profile, candidateId: 'absent' }));
+  assert.match(recipient.element('impact-profile-status').textContent, /not present/);
+  assert.deepEqual(controls(recipient), ['', 'market-10', 'later', 'job-11-4', 'arrival-desc']);
 });
