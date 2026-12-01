@@ -11,6 +11,7 @@ import {
 
 const usage = `Usage:
   node scripts/review-comparison.js create EXPERIMENT.json REFERENCE_ID CANDIDATE_ID
+  node scripts/review-comparison.js create EXPERIMENT.json --clear-road CANDIDATE_ID
   node scripts/review-comparison.js verify EVIDENCE.json
   node scripts/review-comparison.js brief EVIDENCE.json
 
@@ -24,11 +25,11 @@ try {
   if (action === '--help' && path === undefined) console.log(usage);
   else if (action === 'create' && path && reference && candidate && !extra.length) {
     const experiment = parseExperiment(await readInput(path));
-    process.stdout.write(renderComparisonEvidence(createComparisonEvidence(experiment, reference, candidate)));
+    process.stdout.write(renderComparisonEvidence(createComparisonEvidence(experiment, reference === '--clear-road' ? null : reference, candidate)));
   } else if ((action === 'verify' || action === 'brief') && path && reference === undefined) {
     const report = verifyComparisonEvidence(await readBoundedRegularFile(path, EVIDENCE_LIMIT, 'Comparison evidence', EVIDENCE_LIMIT_MESSAGE));
     if (action === 'brief') process.stdout.write(renderComparisonBrief(report));
-    else console.log(`Verified ${report.reference.id} → ${report.candidate.id}: ${report.summary.totalJobs} complete delivery rows; experiment SHA-256 ${report.experimentSha256}.`);
+    else console.log(`Verified ${report.reference.id ?? report.reference.name} → ${report.candidate.id}: ${report.summary.totalJobs} complete delivery rows; experiment SHA-256 ${report.experimentSha256}.`);
   } else throw new Error('Invalid arguments. Use --help for usage.');
 } catch (error) {
   console.error(`DetourLab: ${formatInputError(error)}`);

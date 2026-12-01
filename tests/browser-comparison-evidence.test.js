@@ -21,6 +21,8 @@ async function ready(input, candidate, options) {
 test('browser packet is byte-identical to independent CLI evidence and rejects modified results', async () => {
   for (const [file, reference, candidate] of [
     ['minimal', 'close-at-10', 'close-at-11'],
+    ['minimal', null, 'close-at-10'],
+    ['meridian', null, 'all-bridges-05'],
     ['meridian', 'market-05', 'market-10'],
     ['meridian', 'market-05', 'all-bridges-05'],
     ['meridian', 'all-bridges-05', 'market-05'],
@@ -36,23 +38,29 @@ test('browser packet is byte-identical to independent CLI evidence and rejects m
   }
 });
 
-test('JSON disclosure precedes download; baseline cannot export evidence and filters do not remove rows or unused plans', async () => {
+test('JSON disclosure precedes download; both reference modes export every row and all saved plans regardless of filters', async () => {
   const input = fixture('meridian');
   const app = await ready(input, 'market-10');
   const button = app.element('impact-download-evidence');
-  assert.equal(button.disabled, true);
+  assert.equal(button.disabled, false);
   assert.match(button.getAttribute('aria-describedby'), /impact-evidence-help/);
   const help = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/id="impact-evidence-help">([^<]+)/u)[1];
   assert.match(help, /Unlike CSV.*full experiment.*every saved plan.*Download is local/);
-  await button.emit('click');
-  assert.equal(links(app).length, 0);
+  await app.change('impact-search', 'no-such-delivery', 'input');
+  const before = app.posted.length;
+  await button.click();
+  const baseline = links(app)[0];
+  assert.equal(await resolveObjectURL(baseline.href).text(), renderComparisonEvidence(createComparisonEvidence(input, null, 'market-10')));
+  assert.match(app.element('impact-evidence-status').textContent, /Clear-road baseline →/);
+  URL.revokeObjectURL(baseline.href);
+  assert.equal(app.posted.length, before);
   await app.change('impact-reference', 'market-05');
   await app.change('impact-filter', 'all');
   await app.change('impact-search', 'no-such-delivery', 'input');
   const workers = app.posted.length;
   await button.click();
-  const [link] = links(app);
-  assert.equal(links(app).length, 1);
+  const [, link] = links(app);
+  assert.equal(links(app).length, 2);
   const blob = resolveObjectURL(link.href);
   assert.equal(blob.type, 'application/json;charset=utf-8');
   const text = await blob.text();

@@ -2,7 +2,7 @@ import { formatCliLabel } from './cli-display.js';
 
 const EXAMPLE_LIMIT = 5;
 const signed = n => n > 0 ? `+${n}` : String(n);
-const sideLabel = side => `${formatCliLabel(side.name)} [${side.id}]`;
+const sideLabel = side => side.id === null ? formatCliLabel(side.name) : `${formatCliLabel(side.name)} [${side.id}]`;
 const arrival = side => side.arrivalS === null ? 'no arrival' : `${side.arrivalS} s`;
 
 /** Render a bounded human summary of an already verified comparison report. */

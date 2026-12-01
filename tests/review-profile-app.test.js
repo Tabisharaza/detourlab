@@ -147,7 +147,7 @@ test('a clear-road profile restores the automatic baseline, candidate, and contr
   await openFile(recipient, profileFile(profile));
   assert.deepEqual(controls(recipient), ['', 'market-10', 'later', 'job-11-4', 'arrival-desc']);
   assert.deepEqual(rows(recipient), rows(source));
-  assert.equal(recipient.element('impact-download-evidence').disabled, true);
+  assert.equal(recipient.element('impact-download-evidence').disabled, false);
   assert.deepEqual([recipient.state.experiment, recipient.state.allResults, recipient.posted.length], before);
   await openFile(recipient, profileFile({ ...profile, candidateId: 'absent' }));
   assert.match(recipient.element('impact-profile-status').textContent, /not present/);

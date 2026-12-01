@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { canonicalExperiment, EXPERIMENT_LIMITS, simulateExperiment, validateExperiment } from '../src/experiment.js';
-import { createVariantComparisonReport, projectVariantComparison } from '../src/variant-comparison.js';
+import { CLEAR_ROAD_REFERENCE_NAME, createVariantComparisonReport, projectVariantComparison } from '../src/variant-comparison.js';
 export { VARIANT_COMPARISON_MAX_BYTES, renderVariantComparisonJson } from '../src/variant-comparison.js';
 
 export const isVariantId = value => typeof value === 'string' &&
@@ -8,8 +8,17 @@ export const isVariantId = value => typeof value === 'string' &&
 
 /** Compare two named schedules in one experiment run, not two baseline-relative deltas. */
 export function compareVariants(input, referenceId, candidateId) {
+  return compare(input, referenceId, candidateId, false);
+}
+
+export function compareWithClearRoadBaseline(input, candidateId) {
+  return compare(input, null, candidateId, true);
+}
+
+function compare(input, referenceId, candidateId, baselineSelected) {
   const experiment = validateExperiment(input);
   for (const [role, id] of [['reference', referenceId], ['candidate', candidateId]]) {
+    if (role === 'reference' && baselineSelected) continue;
     if (!isVariantId(id)) {
       throw new Error(`The ${role} requires a safe variant ID of at most ${EXPERIMENT_LIMITS.idLength} characters.`);
     }
@@ -18,8 +27,9 @@ export function compareVariants(input, referenceId, candidateId) {
   if (referenceId === candidateId) throw new Error('Reference and candidate must be distinct variants.');
 
   // Reuse full validation, simulation and shared aggregate result limits.
-  const { variants } = simulateExperiment(experiment);
-  const reference = variants.find(variant => variant.id === referenceId);
+  const { variants, baseline } = simulateExperiment(experiment);
+  const reference = baselineSelected ? { id: null, name: CLEAR_ROAD_REFERENCE_NAME, result: baseline }
+    : variants.find(variant => variant.id === referenceId);
   const candidate = variants.find(variant => variant.id === candidateId);
   return createVariantComparisonReport(experiment.id,
     createHash('sha256').update(canonicalExperiment(experiment)).digest('hex'),

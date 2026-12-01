@@ -3,8 +3,8 @@ import { projectJobOutcomes } from './job-impact.js';
 import { canonicalExperiment, EXPERIMENT_LIMITS, parseExperiment } from './experiment.js';
 import { decodeFileInput, FILE_INPUT_MAX_BYTES } from './file-input.js';
 import {
-  COMPARISON_EVIDENCE_FORMAT, COMPARISON_EVIDENCE_VERSION, createVariantComparisonReport,
-  projectVariantComparison, renderComparisonEvidence, renderVariantComparisonJson,
+  BASELINE_EVIDENCE_VERSION, CLEAR_ROAD_REFERENCE_NAME, COMPARISON_EVIDENCE_FORMAT, COMPARISON_EVIDENCE_VERSION, createVariantComparisonReport,
+  projectVariantComparison, renderComparisonEvidence, renderVariantComparisonJson, summarizeVariantComparison,
 } from './variant-comparison.js';
 
 export const IMPACT_PAGE_SIZE = 20;
@@ -103,20 +103,23 @@ export function parseReviewProfile(bytes) {
   return normalizedProfile(decoded);
 }
 
-/** Serialize a named inspector snapshot; verify independently with the CLI. */
+/** Serialize an inspector snapshot; verify independently with the CLI. */
 export async function createBrowserComparisonEvidence(input, impact) {
-  if (!impact.reference) throw new Error('Choose two saved plans to export comparison evidence.');
   if (!globalThis.crypto?.subtle) throw new Error('Comparison evidence requires Web Crypto in a secure browser context.');
   const canonical = canonicalExperiment(input);
   const bytes = new TextEncoder().encode(canonical);
   if (bytes.byteLength > FILE_INPUT_MAX_BYTES) throw new Error('Canonical experiment must be at most 2 MiB.');
   const experiment = parseExperiment(canonical);
+  const reference = impact.reference
+    ? { ...impact.reference, metrics: impact.referenceMetrics }
+    : { id: null, name: CLEAR_ROAD_REFERENCE_NAME, metrics: impact.baselineMetrics };
+  const projection = impact.reference ? impact
+    : summarizeVariantComparison(impact, reference.metrics, impact.variantMetrics);
   const report = structuredClone(createVariantComparisonReport(experiment.id, '',
-    { ...impact.reference, metrics: impact.referenceMetrics },
-    { ...impact.variant, metrics: impact.variantMetrics }, impact));
+    reference, { ...impact.variant, metrics: impact.variantMetrics }, projection));
   report.experimentSha256 = await sha256(bytes);
   return renderComparisonEvidence({
-    format: COMPARISON_EVIDENCE_FORMAT, version: COMPARISON_EVIDENCE_VERSION,
+    format: COMPARISON_EVIDENCE_FORMAT, version: impact.reference ? COMPARISON_EVIDENCE_VERSION : BASELINE_EVIDENCE_VERSION,
     experiment, report: JSON.parse(renderVariantComparisonJson(report)),
   });
 }

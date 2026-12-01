@@ -2,7 +2,11 @@ import { projectJobOutcomes } from './job-impact.js';
 
 /** Inspect two completed ledgers over the same validated demand, without routing or rounding. */
 export function projectVariantComparison(experiment, referenceResult, candidateResult) {
-  const { summary, jobs } = projectJobOutcomes(experiment, referenceResult, candidateResult);
+  return summarizeVariantComparison(projectJobOutcomes(experiment, referenceResult, candidateResult),
+    referenceResult.metrics, candidateResult.metrics);
+}
+
+export function summarizeVariantComparison({ summary, jobs }, referenceMetrics, candidateMetrics) {
   const arrivals = { earlier: 0, unchanged: 0, later: 0, notComparable: 0 };
   for (const { arrivalDeltaS } of jobs) {
     if (arrivalDeltaS === null) arrivals.notComparable += 1;
@@ -11,7 +15,7 @@ export function projectVariantComparison(experiment, referenceResult, candidateR
     else arrivals.unchanged += 1;
   }
   const delta = Object.fromEntries(['distanceM', 'lateJobs', 'unreachableJobs', 'completedJobs']
-    .map(key => [key, candidateResult.metrics[key] - referenceResult.metrics[key]]));
+    .map(key => [key, candidateMetrics[key] - referenceMetrics[key]]));
   return { delta, summary: { ...summary, arrivals }, jobs };
 }
 
@@ -20,6 +24,8 @@ export const EVIDENCE_LIMIT = 8 * 1024 * 1024;
 export const EVIDENCE_LIMIT_MESSAGE = 'Comparison evidence must be at most 8 MiB.';
 export const COMPARISON_EVIDENCE_FORMAT = 'detourlab-comparison-evidence';
 export const COMPARISON_EVIDENCE_VERSION = 1;
+export const BASELINE_EVIDENCE_VERSION = 2;
+export const CLEAR_ROAD_REFERENCE_NAME = 'Clear-road baseline';
 const asSide = ({ status, arrivalS, completedS, delayS }) => ({
   status, arrivalS, completedS, latenessS: delayS,
 });
@@ -27,7 +33,7 @@ const asSide = ({ status, arrivalS, completedS, delayS }) => ({
 export function createVariantComparisonReport(experimentId, experimentSha256, reference, candidate, { delta, summary, jobs }) {
   return {
     format: 'detourlab-variant-comparison',
-    version: 1,
+    version: reference.id === null ? 2 : 1,
     engineVersion: '0.1.0',
     experimentId, experimentSha256, reference, candidate, delta, summary,
     jobs: jobs.map(({ baseline, variant, delayDeltaS, ...row }) => ({

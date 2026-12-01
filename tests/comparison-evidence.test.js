@@ -20,6 +20,26 @@ test('bundle stores both inputs and entire exact report in one deterministic fil
   assert.equal(evidence.report.jobs[0].arrivalDeltaS, -6);
 });
 
+test('baseline evidence v2 binds the implicit reference, not a saved plan with no closures', () => {
+  const input = load('minimal-experiment');
+  const evidence = createComparisonEvidence(input, null, 'close-at-10');
+  const report = verifyComparisonEvidence(encoded(evidence));
+  assert.equal(evidence.version, 2);
+  assert.equal(report.version, 2);
+  assert.equal(report.reference.id, null);
+  assert.equal(report.jobs[0].arrivalDeltaS, 6);
+  for (const change of [
+    x => { x.version = 1; },
+    x => { x.report.version = 1; },
+    x => { x.report.reference.id = 'clear'; },
+    x => { x.report.reference.name = 'Other baseline'; },
+  ]) {
+    const clone = structuredClone(evidence);
+    change(clone);
+    assert.throws(() => verifyComparisonEvidence(encoded(clone)), /format or version|differs/);
+  }
+});
+
 test('Meridian evidence retains every row, missing arrivals, and skipped-work tradeoff', () => {
   const input = load('meridian-experiment');
   const market = createComparisonEvidence(input, 'market-05', 'market-10');
@@ -72,6 +92,12 @@ test('CLI verifies a relocated bundle without source file and never prints succe
   const verified = run('verify', file);
   assert.equal(verified.status, 0, verified.stderr);
   assert.match(verified.stdout, /1 complete delivery rows/);
+  const baseline = run('create', 'examples/minimal-experiment.json', '--clear-road', 'close-at-10');
+  assert.equal(baseline.status, 0, baseline.stderr);
+  assert.equal(JSON.parse(baseline.stdout).report.reference.id, null);
+  writeFileSync(file, baseline.stdout);
+  assert.match(run('verify', file).stdout, /^Verified Clear-road baseline → close-at-10:/);
+  assert.match(run('brief', file).stdout, /Reference: Clear-road baseline\n/);
   writeFileSync(file, out.stdout.replace('"arrivalDeltaS":-6', '"arrivalDeltaS":-7'));
   const link = join(dir, 'evidence-link');
   symlinkSync(file, link);

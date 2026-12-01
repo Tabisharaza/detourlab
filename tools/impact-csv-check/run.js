@@ -173,7 +173,7 @@ export async function runImpactCsvCheck({ executable, output }) {
     const verifyEvidence = async (file, reference, candidate, label) => {
       const review = (...args) => spawnSync(process.execPath, ['scripts/review-comparison.js', ...args],
         { cwd: root, maxBuffer: 8 * 1024 * 1024 });
-      const expected = review('create', file, reference, candidate);
+      const expected = review('create', file, reference ?? '--clear-road', candidate);
       assert.equal(expected.status, 0, String(expected.stderr));
       const bytes = await download(label, async () => {
         await evaluate("document.getElementById('impact-download-evidence').focus()");
@@ -182,9 +182,11 @@ export async function runImpactCsvCheck({ executable, output }) {
       const inspection = evidence.downloads.at(-1);
       const verified = review('verify', path.join(output, inspection.file));
       assert.equal(verified.status, 0, String(verified.stderr));
-      assert.ok(verified.stdout.toString().startsWith(`Verified ${reference} → ${candidate}:`));
+      assert.ok(verified.stdout.toString().startsWith(`Verified ${reference ?? 'Clear-road baseline'} → ${candidate}:`));
       assert.deepEqual(bytes, expected.stdout, 'browser evidence matches separately recomputed Node evidence, byte-for-byte');
       const packet = JSON.parse(bytes);
+      assert.equal(packet.version, reference === null ? 2 : 1);
+      assert.equal(packet.report.reference.id, reference);
       check(label, { rowCount: packet.report.jobs.length, variantCount: packet.experiment.variants.length,
         referenceId: reference, candidateId: candidate, cliSha256: hash(expected.stdout) });
     };
@@ -214,14 +216,16 @@ export async function runImpactCsvCheck({ executable, output }) {
     assert.deepEqual(await verify(meridian, 'market-05', 'Repeated download is byte-identical'), full);
     for (const id of ['all-bridges-05', 'clear-roads', 'market-10']) { await change('impact-variant', id); await verify(meridian, id, `Variant switch exports ${id}`); }
     const beforePair = await workers();
-    assert.equal(await evaluate("document.getElementById('impact-download-evidence').disabled"), true);
+    assert.equal(await evaluate("document.getElementById('impact-download-evidence').disabled"), false);
     assert.match(await evaluate("document.getElementById('impact-evidence-help').textContent"), /Unlike CSV.*full experiment.*every saved plan/);
 
     // Verify the native reference control is in the modal's keyboard path
     // before setting a named reference through a bounded DOM change.
     await evaluate("document.getElementById('impact-download-csv').focus()");
-    for (const event of nativeKeySequence('Tab')) await send('Input.dispatchKeyEvent', event);
-    assert.equal(await evaluate('document.activeElement.id'), 'impact-reference');
+    for (const id of ['impact-download-evidence', 'impact-reference']) {
+      for (const event of nativeKeySequence('Tab')) await send('Input.dispatchKeyEvent', event);
+      assert.equal(await evaluate('document.activeElement.id'), id);
+    }
     await change('impact-reference', 'market-05'); await change('impact-filter', 'all'); await click('impact-next');
     assert.match(await evaluate("document.getElementById('impact-status').textContent"), /page 2 of/);
     assert.match(await evaluate("document.getElementById('impact-summary').textContent"), /46 earlier, 81 unchanged, 65 later, 0 not comparable/);
@@ -307,9 +311,11 @@ export async function runImpactCsvCheck({ executable, output }) {
     await until("document.getElementById('impact-profile-status').textContent.startsWith('Review profile restored')", 'clear-road profile restore');
     assert.deepEqual(await signature(), ['', 'market-10', 'later', 'JOB-11-4', 'candidate-lateness-desc']);
     assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#impact-rows th strong'), el=>el.textContent)"), baselineRows);
-    assert.equal(await evaluate("document.getElementById('impact-download-evidence').disabled"), true);
+    assert.equal(await evaluate("document.getElementById('impact-download-evidence').disabled"), false);
     assert.deepEqual(await workers(), beforePair);
-    check('Clear-road profile restores the default reference without enabling named evidence or rerunning the Worker');
+    check('Clear-road profile restores the default reference without rerunning the Worker');
+    await verifyEvidence(meridian, null, 'market-10', 'Clear-road browser JSON after profile restore matches independent CLI evidence and includes all 192 rows despite search');
+    assert.deepEqual(await workers(), beforePair);
     await change('impact-reference', 'market-05');
     await change('impact-filter', 'all'); await reviewSearch(''); await change('impact-sort', 'input');
     await click('impact-next');

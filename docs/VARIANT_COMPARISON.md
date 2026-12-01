@@ -123,16 +123,31 @@ of either plan. Someone can construct a different valid file by changing and
 recomputing both input and output. Only share evidence with recipients who may
 see the full experiment and all delivery details.
 
-### Download the named pair from the browser
+### Share a comparison against clear roads
 
-In **Inspect deliveries**, choose a saved reference and candidate, then select
+The default clear-road baseline is available without adding a saved plan:
+
+```sh
+node scripts/review-comparison.js create examples/meridian-experiment.json \
+  --clear-road market-10 > clear-road-evidence.json
+node scripts/review-comparison.js verify clear-road-evidence.json
+node scripts/review-comparison.js brief clear-road-evidence.json
+```
+
+This export contains 192 deliveries. For example, `job-11-4` arrives at 726 s
+with clear roads and 896 s under Market Bridge at 10:00, a 170 s delay. The
+clear-road evidence and its nested result use version 2 with a null reference
+ID. Named-pair evidence and the separate `compare-variants.js` output stay on
+version 1. Use an updated verifier for version 2 files.
+
+### Download the selected comparison from the browser
+
+In **Inspect deliveries**, leave the clear-road reference selected or choose a saved plan, then select
 **Download comparison evidence JSON**. The browser exports the exact completed
 pair without a new simulation; search and pagination do not filter the file.
 Unlike CSV, the JSON contains the complete experiment, including unselected
 plans and all demand. It is created locally in a secure browser context;
 nothing is uploaded. Save it only where recipients may see the full input.
-The implicit clear-road baseline cannot be used in this file; choose a saved
-clear-road control if you want that pairing.
 
 Use `node scripts/review-comparison.js verify detourlab-comparison-evidence.json`
 on the recipient's machine. Verification recomputes outcomes and does not

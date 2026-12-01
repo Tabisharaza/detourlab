@@ -162,7 +162,7 @@ download, not a redaction tool or independently verifiable evidence. Share it on
 with people who should see those IDs, names and outcomes.
 
 **Download all deliveries CSV** and **Download comparison evidence JSON**
-are unchanged. They still contain the complete comparison, even when the
+contain the complete comparison for the selected reference, even when the
 screen is filtered. Use evidence JSON if a reviewer should independently
 recompute results offline and is allowed to see the full experiment.
 
@@ -182,8 +182,7 @@ from page one without replacing the experiment or rerunning the simulation.
 A mismatch or invalid profile leaves the current view in place. New navigation
 wins over a pending file read. Named comparisons still use version 1. A
 clear-road profile uses version 2 with a null reference, not the ID of a saved
-plan. Older versions of the app cannot open it. Comparison evidence JSON
-still requires two saved plans.
+plan. Older versions of the app cannot open it.
 
 For a baseline example, run Meridian and select **Market Bridge at 10:00**
 against **Clear-road baseline**. Choose **Later arrivals** and search for
