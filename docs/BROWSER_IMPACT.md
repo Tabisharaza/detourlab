@@ -43,7 +43,24 @@ deliveries adds a coverage note even when late counts go down.
   **Return to delivery comparison** restores both plans, search, order, page and
   the exact arrival action without rewinding replay. A fresh **Inspect
   deliveries** still starts with the clear-road baseline.
-- **Download all deliveries CSV** writes `detourlab-variant-comparison.csv`
+- ### Share totals without listing deliveries
+
+Use **Download totals only** in the source workbench to save plain text for
+the entire displayed reference/candidate pair. It includes completed, late
+and unreachable totals, arrival direction counts, deadline changes and
+reachability changes. The names of the plans and experiment, IDs, routes,
+the typed search and individual delivery rows are not in this file. Filtering,
+sorting and paging do not change it. Clear roads is identified as such; saved
+plans are described only by their role in the comparison.
+
+For synthetic Meridian, compare the 5-minute and 10-minute Market Bridge
+plans. The smaller late total (118 → 106) does not mean all deliveries
+improved: 65 still arrived later. Small aggregates can still disclose
+information; inspect the exported text before sharing. It is neither a
+redacted dataset nor independently verifiable evidence. The JSON export
+below is for reviewers allowed to see all inputs.
+
+**Download all deliveries CSV** writes `detourlab-variant-comparison.csv`
   with both plan identities and all job rows in original input order. For
   machine-readable JSON and the same exact comparison values, use the
   [named-plan CLI](VARIANT_COMPARISON.md). The legacy baseline CSV is unchanged.

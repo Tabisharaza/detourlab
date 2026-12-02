@@ -315,6 +315,14 @@ export async function runImpactCsvCheck({ executable, output }) {
     assert.deepEqual(await workers(), beforePair);
     check('Clear-road profile restores the default reference without rerunning the Worker');
     await verifyEvidence(meridian, null, 'market-10', 'Clear-road browser JSON after profile restore matches independent CLI evidence and includes all 192 rows despite search');
+    const totals = await download('Totals-only browser text omits identifiers even with a saved search', async () => {
+      await evaluate("document.getElementById('impact-download-summary').focus()");
+      for (const event of nativeKeySequence('Enter')) await send('Input.dispatchKeyEvent', event);
+    }, 'detourlab-comparison-totals.txt', 'text/plain;charset=utf-8', 'impact-export-summary-status');
+    assert.match(totals.toString('utf8'), /All 192 deliveries: 0 earlier, 78 unchanged, 114 later, 0 not comparable/);
+    assert.doesNotMatch(totals.toString('utf8'), /market-10|job-11-4|Meridian|sha256/i);
+    check('Totals export uses all rows without Worker requests, labels or typed search', { rows: 192 });
+
     assert.deepEqual(await workers(), beforePair);
     await change('impact-reference', 'market-05');
     await change('impact-filter', 'all'); await reviewSearch(''); await change('impact-sort', 'input');

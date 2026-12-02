@@ -21,6 +21,7 @@ export const RELEASE_FILES = Object.freeze([
   'public/favicon.svg',
   'src/app.js',
   'src/browser-impact.js',
+  'src/impact-summary.js',
   'src/browser-review.js',
   'src/cutoff-experiment.js',
   'src/cutoff-comparison.js',

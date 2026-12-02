@@ -1,3 +1,4 @@
+import { renderImpactSummary } from "../../src/impact-summary.js";
 import { renderJobImpactCohortCsv, renderJobImpactCsv } from '../../src/job-impact-csv.js';
 import * as experimentHistory from '../../src/experiment-history.js';
 import * as replayBookmark from '../../src/replay-bookmark.js';
@@ -172,7 +173,7 @@ export function application({ workerConstructionError = () => null, mapClass = n
   const windowListeners = new Map();
   const window = { addEventListener(name, handler) { if (!windowListeners.has(name)) windowListeners.set(name, []); windowListeners.get(name).push(handler); } };
   const environment = {
-    ...experimentHistory, ...scenarioSchema, ...experimentSchema, ...fileInput, ...replayBookmark, ...replayEvents, createReplayEvents: replayEventsBuilder, createCutoffExperiment, normalizeCutoffTimes, summarizeCutoffResults, normalizePolicy, createBrowserReview: reviewBuilder, createBrowserImpact: impactBuilder, createBrowserComparisonEvidence: impactEvidenceBuilder, renderJobImpactCsv: impactCsvBuilder, renderJobImpactCohortCsv, pageDeliveryImpact, selectDeliveryImpact, fingerprintReviewExperiment: profileFingerprint, parseReviewProfile, renderReviewProfile, REVIEW_PROFILE_MAX_BYTES, createTutorialExperiment, document, getComputedStyle: computedStyle, NetworkMap: mapClass ? class extends mapClass {
+    ...experimentHistory, ...scenarioSchema, ...experimentSchema, ...fileInput, ...replayBookmark, ...replayEvents, createReplayEvents: replayEventsBuilder, createCutoffExperiment, normalizeCutoffTimes, summarizeCutoffResults, normalizePolicy, createBrowserReview: reviewBuilder, createBrowserImpact: impactBuilder, createBrowserComparisonEvidence: impactEvidenceBuilder, renderJobImpactCsv: impactCsvBuilder, renderJobImpactCohortCsv, renderImpactSummary, pageDeliveryImpact, selectDeliveryImpact, fingerprintReviewExperiment: profileFingerprint, parseReviewProfile, renderReviewProfile, REVIEW_PROFILE_MAX_BYTES, createTutorialExperiment, document, getComputedStyle: computedStyle, NetworkMap: mapClass ? class extends mapClass {
       constructor(...args) { super(...args); maps.push(this); }
     } : NetworkMap, Worker: FakeWorker,
     URL, Blob, TextEncoder, TextDecoder, performance: { now }, structuredClone,

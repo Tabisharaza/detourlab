@@ -1,3 +1,4 @@
+import { renderImpactSummary } from './impact-summary.js';
 import { createExperimentHistory, recordExperimentHistory, selectExperimentHistory, undoExperimentHistory, redoExperimentHistory } from './experiment-history.js';
 import { parseReplayBookmark, exportReplayBookmark } from './replay-bookmark.js';
 import { createReplayEvents, pageReplayEvents, adjacentReplayEvent } from './replay-events.js';
@@ -822,13 +823,14 @@ function invalidateImpact() {
   inspectedImpact = null; impactPage = 0; impactRenderRevision += 1;
   // Move focus before disabling a control or hiding its scroll region.
   if ($('impact-dialog').open && $('impact-dialog').contains(document.activeElement) && document.activeElement !== $('impact-close')) focusFirst([$('impact-close')]);
-  for (const id of ['impact-download-csv', 'impact-download-cohort', 'impact-download-evidence', 'impact-save-profile', 'impact-open-profile', 'impact-reference', 'impact-variant', 'impact-filter', 'impact-search', 'impact-sort', 'impact-previous', 'impact-next']) $(id).disabled = true;
+  for (const id of ['impact-download-csv', 'impact-download-cohort', 'impact-download-evidence', 'impact-download-summary', 'impact-save-profile', 'impact-open-profile', 'impact-reference', 'impact-variant', 'impact-filter', 'impact-search', 'impact-sort', 'impact-previous', 'impact-next']) $(id).disabled = true;
   $('impact-rows').replaceChildren(); $('impact-table-region').hidden = true;
   $('impact-summary').textContent = ''; $('impact-metrics').textContent = '';
   $('impact-replay-note').hidden = true; $('impact-replay-note').textContent = '';
   $('impact-export-status').textContent = 'CSV unavailable until a completed comparison is open.';
   $('impact-cohort-status').textContent = '';
   $('impact-profile-status').textContent = '';
+  $('impact-export-summary-status').textContent = '';
   $('impact-download-evidence').setAttribute('aria-busy', 'false');
   $('impact-evidence-status').textContent = 'Evidence unavailable until a completed comparison is open.';
   $('impact-status').textContent = 'Results changed. Close this window and finish a new run before inspecting deliveries.';
@@ -926,6 +928,8 @@ function renderImpact() {
   $('impact-profile-status').textContent = '';
   const lostRowFocus = $('impact-rows').contains(document.activeElement);
   $('impact-download-csv').disabled = false;
+  $('impact-download-summary').disabled = false;
+  $('impact-export-summary-status').textContent = '';
   const candidateLabel = impactPlanLabel(report.variant), referenceLabel = report.reference ? impactPlanLabel(report.reference) : '';
   const exportSubject = report.reference ? `${referenceLabel} → ${candidateLabel}` : candidateLabel;
   if (context.evidenceReport !== report) {
@@ -1114,6 +1118,21 @@ async function openImpactProfile(event) {
     if (isCurrent()) $('impact-profile-status').textContent = `Profile rejected. ${formatInputError(error)} Current view preserved.`;
   }
 }
+function downloadImpactSummary() {
+  if (!$('impact-dialog').open || !impactIsCurrent() || inspectedImpact.report.variant.id !== state.selectedVariantId) return;
+  const report = inspectedImpact.report;
+  let url;
+  try {
+    const summary = renderImpactSummary(report);
+    url = URL.createObjectURL(new Blob([summary], { type: 'text/plain;charset=utf-8' }));
+    const link = node('a'); link.href = url; link.download = 'detourlab-comparison-totals.txt'; link.click();
+    const downloadUrl = url; setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    $('impact-export-summary-status').textContent = `Totals download requested for all ${report.summary.totalJobs} deliveries. No identifiers or delivery rows included.`;
+  } catch (error) {
+    if (url) URL.revokeObjectURL(url);
+    $('impact-export-summary-status').textContent = `Totals could not be prepared. ${formatInputError(error)}`;
+  }
+}
 async function downloadImpactEvidence() {
   if (!$('impact-dialog').open || !impactIsCurrent()) return;
   const context = inspectedImpact, report = context.report;
@@ -1152,6 +1171,7 @@ $('impact-profile-input').addEventListener('change', openImpactProfile);
 $('impact-download-csv').addEventListener('click', downloadImpactCsv);
 $('impact-download-cohort').addEventListener('click', downloadImpactCohort);
 $('impact-download-evidence').addEventListener('click', downloadImpactEvidence);
+$('impact-download-summary').addEventListener('click', downloadImpactSummary);
 $('impact-button').addEventListener('click', () => inspectDeliveries());
 $('impact-reference').addEventListener('change', () => updateImpactSelection($('impact-reference').value || null));
 $('impact-variant').addEventListener('change', () => { if (impactIsCurrent() && $('impact-dialog').open) selectVariant($('impact-variant').value); });
